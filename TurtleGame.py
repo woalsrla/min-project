@@ -20,37 +20,33 @@ import tkinter
 import turtle
 from pathlib import Path
 
-# ------------------------------------------------------------------ 설정 ---
 WIDTH, HEIGHT = 600, 600
 HALF_W, HALF_H = WIDTH // 2, HEIGHT // 2
-TICK_MS = 30                          # 게임 루프 간격 (약 33fps)
+TICK_MS = 30
 
-# 도로 구성 (y 좌표)
-START_Y, FINISH_Y = -250, 250         # 출발 위치, 도착선 위치
-ROAD_BOTTOM, ROAD_TOP = -225, 225     # 도로 아래/위 끝
-MEDIAN = 25                           # 중앙 안전지대 (-25 ~ 25)
+START_Y, FINISH_Y = -250, 250
+ROAD_BOTTOM, ROAD_TOP = -225, 225
+MEDIAN = 25
 LANE_HEIGHT = 50
-LANE_YS = [-200, -150, -100, -50, 50, 100, 150, 200]   # 차선 중심 y
+LANE_YS = [-200, -150, -100, -50, 50, 100, 150, 200]
 
-# 거북이
 PLAYER_STEP_X = 30
-PLAYER_STEP_Y = LANE_HEIGHT           # 한 번 누르면 한 차선 이동
+PLAYER_STEP_Y = LANE_HEIGHT
 PLAYER_LIMIT_X = HALF_W - 30
-PLAYER_HALF = 12                      # 충돌 판정용 거북이 반폭
+PLAYER_HALF = 12
 START_LIVES = 3
 
-# 자동차
-CAR_HALF_LEN = 30                     # 길이 60px
+CAR_HALF_LEN = 30
 CAR_COLORS = ["red", "orange", "gold", "deep sky blue",
               "medium purple", "hot pink", "white", "spring green"]
-BASE_SPEED = 3.0                      # 레벨 1 기본 속도 (px / tick)
+BASE_SPEED = 3.0
 SPEED_PER_LEVEL = 0.8
 MAX_SPEED = 12.0
-BASE_SPAWN_CHANCE = 0.012             # 차선마다 매 tick 새 차가 나올 확률
+BASE_SPAWN_CHANCE = 0.012
 SPAWN_PER_LEVEL = 0.003
 MAX_SPAWN_CHANCE = 0.035
-MIN_GAP = 140                         # 같은 차선 차 사이 최소 간격
-CAR_POOL_SIZE = 48                    # 미리 만들어 두고 재사용할 차 수
+MIN_GAP = 140
+CAR_POOL_SIZE = 48
 
 HIGHSCORE_FILE = Path(__file__).with_name("highscore.txt")
 
@@ -66,7 +62,6 @@ def font(size, weight="bold"):
     return (FONT_NAME, size, weight)
 
 
-# ------------------------------------------------------------- 최고 기록 ---
 def load_best():
     try:
         return int(HIGHSCORE_FILE.read_text(encoding="utf-8").strip())
@@ -81,7 +76,6 @@ def save_best(level):
         pass
 
 
-# ---------------------------------------------------------------- 배경 ---
 def draw_rect(pen, x1, y1, x2, y2, color):
     pen.penup()
     pen.goto(x1, y1)
@@ -96,12 +90,11 @@ def draw_background():
     pen = turtle.Turtle(visible=False)
     pen.speed(0)
 
-    draw_rect(pen, -HALF_W, -HALF_H, HALF_W, HALF_H, "#3a3a3a")         # 도로
-    draw_rect(pen, -HALF_W, -HALF_H, HALF_W, ROAD_BOTTOM, "#6ab04c")    # 출발 잔디
-    draw_rect(pen, -HALF_W, ROAD_TOP, HALF_W, HALF_H, "#6ab04c")        # 도착 잔디
-    draw_rect(pen, -HALF_W, -MEDIAN, HALF_W, MEDIAN, "#95a5a6")         # 중앙 안전지대
+    draw_rect(pen, -HALF_W, -HALF_H, HALF_W, HALF_H, "#3a3a3a")
+    draw_rect(pen, -HALF_W, -HALF_H, HALF_W, ROAD_BOTTOM, "#6ab04c")
+    draw_rect(pen, -HALF_W, ROAD_TOP, HALF_W, HALF_H, "#6ab04c")
+    draw_rect(pen, -HALF_W, -MEDIAN, HALF_W, MEDIAN, "#95a5a6")
 
-    # 차선 점선
     pen.color("white")
     pen.pensize(2)
     for y in (-175, -125, -75, 75, 125, 175):
@@ -114,7 +107,6 @@ def draw_background():
             x += 40
     pen.penup()
 
-    # 도착선
     pen.color("yellow")
     pen.pensize(4)
     pen.goto(-HALF_W, ROAD_TOP)
@@ -123,7 +115,6 @@ def draw_background():
     pen.penup()
 
 
-# -------------------------------------------------------------- 거북이 ---
 class Player(turtle.Turtle):
     BODY_COLOR = ("dark green", "lime green")
 
@@ -152,14 +143,11 @@ class Player(turtle.Turtle):
         screen.ontimer(lambda: self.color(*self.BODY_COLOR), ms)
 
 
-# -------------------------------------------------------------- 자동차 ---
 class Traffic:
-    """차선별 자동차 생성, 이동, 충돌 판정을 맡습니다."""
-
     def __init__(self):
-        self.cars = []                # 화면에 있는 차
+        self.cars = []
         self.pool = [self._make_car() for _ in range(CAR_POOL_SIZE)]
-        self.lanes = {}               # 차선 y -> (방향, 속도 배율)
+        self.lanes = {}
         self.level = 1
 
     @staticmethod
@@ -170,7 +158,6 @@ class Traffic:
         car.lane_y = None
         return car
 
-    # 레벨이 오를수록 빨라지고 많아짐
     def base_speed(self):
         return min(MAX_SPEED, BASE_SPEED + (self.level - 1) * SPEED_PER_LEVEL)
 
@@ -179,7 +166,6 @@ class Traffic:
                    BASE_SPAWN_CHANCE + (self.level - 1) * SPAWN_PER_LEVEL)
 
     def start_level(self, level):
-        """차를 모두 치우고 새 레벨에 맞게 도로를 다시 채웁니다."""
         self.level = level
         for car in self.cars:
             self._recycle(car)
@@ -187,7 +173,7 @@ class Traffic:
 
         density = min(0.8, 0.35 + level * 0.05)
         for y in LANE_YS:
-            direction = 1 if y < 0 else -1          # 아래쪽은 →, 위쪽은 ←
+            direction = 1 if y < 0 else -1
             self.lanes[y] = (direction, random.uniform(0.7, 1.3))
             x = -HALF_W + random.randint(0, 150)
             while x < HALF_W:
@@ -197,7 +183,7 @@ class Traffic:
 
     def _spawn(self, y, x=None):
         direction, _ = self.lanes[y]
-        if x is None:   # 화면 바깥 가장자리에서 등장
+        if x is None:
             x = -(HALF_W + CAR_HALF_LEN) if direction > 0 else HALF_W + CAR_HALF_LEN
         car = self.pool.pop() if self.pool else self._make_car()
         car.color(random.choice(CAR_COLORS))
@@ -244,10 +230,7 @@ class Traffic:
         return False
 
 
-# --------------------------------------------------------------- 화면 글자 ---
 class Hud:
-    """위쪽 상태 표시줄과 가운데 안내 메시지를 그립니다."""
-
     def __init__(self):
         self.status = turtle.Turtle(visible=False)
         self.status.penup()
@@ -270,7 +253,6 @@ class Hud:
         s.write(f"최고 레벨 {best}", align="right", font=font(16))
 
     def show_message(self, title, *lines, ms=None):
-        """가운데 상자에 메시지를 띄웁니다. ms 를 주면 그 시간 뒤 자동으로 지웁니다."""
         self._message_id += 1
         b = self.box
         b.clear()
@@ -289,7 +271,7 @@ class Hud:
             turtle.Screen().ontimer(lambda: self._clear_if(my_id), ms)
 
     def _clear_if(self, message_id):
-        if message_id == self._message_id:   # 그 사이 새 메시지가 떴으면 지우지 않음
+        if message_id == self._message_id:
             self.clear_message()
 
     def clear_message(self):
@@ -297,24 +279,23 @@ class Hud:
         self.box.clear()
 
 
-# ---------------------------------------------------------------- 게임 ---
 class Game:
     def __init__(self):
         self.screen = turtle.Screen()
         self.screen.setup(WIDTH, HEIGHT)
         self.screen.title("거북이 길 건너기")
         self.screen.bgcolor("#3a3a3a")
-        self.screen.tracer(0)               # 직접 update() 해서 깜빡임 없이 그리기
+        self.screen.tracer(0)
 
         draw_background()
-        self.traffic = Traffic()            # 차를 먼저 만들어야 거북이·글자보다 아래에 그려짐
+        self.traffic = Traffic()
         self.player = Player()
         self.hud = Hud()
 
         self.best = load_best()
         self.level = 1
         self.lives = START_LIVES
-        self.state = "ready"                # ready / playing / paused / over
+        self.state = "ready"
         self.running = True
 
         self._bind_keys()
@@ -326,7 +307,6 @@ class Game:
         self.screen.update()
         self._tick()
 
-    # ---- 키 입력
     def _bind_keys(self):
         moves = {
             ("Up", "w", "W"): (0, PLAYER_STEP_Y, 90),
@@ -360,7 +340,6 @@ class Game:
             self.state = "playing"
             self.hud.clear_message()
 
-    # ---- 게임 진행
     def new_game(self):
         self.level = 1
         self.lives = START_LIVES
@@ -400,7 +379,6 @@ class Game:
                               f"레벨 {self.level} 까지 왔어요",
                               "Space 를 누르면 다시 시작")
 
-    # ---- 메인 루프 (ontimer 로 TICK_MS 마다 반복)
     def _tick(self):
         if not self.running:
             return
@@ -415,7 +393,7 @@ class Game:
             self.screen.update()
             self.screen.ontimer(self._tick, TICK_MS)
         except (turtle.Terminator, tkinter.TclError):
-            self.running = False             # 창이 닫힘
+            self.running = False
 
     def quit(self):
         self.running = False
